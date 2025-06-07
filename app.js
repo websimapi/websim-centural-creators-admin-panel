@@ -13,6 +13,7 @@ const room = new WebsimSocket({
       application_date: "timestamptz",
       portfolio_url: "text",
       code_repository_url: "text",
+      profile_snapshot: "jsonb",
       status: "text", // "pending", "accepted", "declined"
       rejection_timestamp: "timestamptz",
     },
@@ -70,26 +71,33 @@ function Header({ user, teamLead }) {
     );
 }
 
-function ApplicationForm({ user, existingApplication, setSubmissionMessage }) {
-    const [portfolioUrl, setPortfolioUrl] = useState('');
-    const [repoUrl, setRepoUrl] = useState('');
+function ApplicationForm({ user, setSubmissionMessage }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleApply = async () => {
         setIsSubmitting(true);
         setSubmissionMessage('');
+
         try {
+            // Fetch detailed user profile to store a snapshot
+            const userDetailsResponse = await retry(() => window.websim.api.users.getUser({ user: user.username }));
+            const userProfile = userDetailsResponse.user;
+            
+            // Construct URLs from profile
+            const portfolioUrl = `https://websim.com/@${user.username}`;
+            const repoUrl = `https://websim.com/@${user.username}`; // No specific repo URL in profile, using this as fallback.
+
             await room.collection('applicants_v1').upsert({
                 id: user.id,
                 username: user.username,
                 application_date: new Date().toISOString(),
                 portfolio_url: portfolioUrl,
                 code_repository_url: repoUrl,
+                profile_snapshot: userProfile,
                 status: 'pending',
                 rejection_timestamp: null,
             });
-            setSubmissionMessage('Application submitted successfully!');
+            setSubmissionMessage('Application submitted successfully! Your profile information was used for the application.');
         } catch (error) {
             console.error("Error submitting application:", error);
             setSubmissionMessage('An error occurred. Please try again.');
@@ -101,20 +109,14 @@ function ApplicationForm({ user, existingApplication, setSubmissionMessage }) {
     return (
         <div className="p-8">
             <h2 className="text-2xl font-bold mb-4">Apply to Join Centural Creators</h2>
-            <form onSubmit={handleSubmit} className="space-y-4 max-w-lg">
-                <div>
-                    <label htmlFor="portfolio" className="block text-sm font-medium text-gray-300">Portfolio URL</label>
-                    <input type="url" id="portfolio" value={portfolioUrl} onChange={e => setPortfolioUrl(e.target.value)} required className="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm text-white focus:ring-indigo-500 focus:border-indigo-500"/>
-                </div>
-                <div>
-                    <label htmlFor="repository" className="block text-sm font-medium text-gray-300">Code Repository URL (e.g., GitHub)</label>
-                    <input type="url" id="repository" value={repoUrl} onChange={e => setRepoUrl(e.target.value)} required className="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm text-white focus:ring-indigo-500 focus:border-indigo-500"/>
-                </div>
-                <button type="submit" disabled={isSubmitting} className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50">
-                    {isSubmitting && <Spinner />}
-                    Submit Application
-                </button>
-            </form>
+            <p className="mb-4 text-gray-300 max-w-lg">
+                Ready to join the team? By clicking apply, we'll create an application for you using your
+                Websim profile as your portfolio. The team lead will review your public projects to assess your fit.
+            </p>
+            <button onClick={handleApply} disabled={isSubmitting} className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50">
+                {isSubmitting && <Spinner />}
+                Apply Now
+            </button>
         </div>
     );
 }
@@ -539,4 +541,3 @@ function App() {
 
 const root = createRoot(document.getElementById('root'));
 root.render(<App />);
-
